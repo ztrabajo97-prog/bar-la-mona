@@ -42,7 +42,7 @@ async function login(){let {data,error}=await db.auth.signInWithPassword({email:
 async function logout(){await db.auth.signOut();location.reload()}
 function openApp(u){$('auth').classList.add('hidden');$('app').classList.remove('hidden');$('who').textContent=u.email||'';refresh()}
 async function query(table,select='*',order='created_at'){let q=db.from(table).select(select);if(order)q=q.order(order,{ascending:false});let {data,error}=await q.limit(500);if(error)throw error;return data||[]}
-async function refresh(){try{[products,sales,expenses,purchases,closings,items]=await Promise.all([query('products','*','name'),query('sales','*'),query('expenses','*','expense_date'),query('purchases','*,products(name)'),query('cash_closings','*','close_date'),query('sale_items','*'),query('sale_payments','*','paid_at'),query('open_tab_payments','*','paid_at')]);render()}catch(e){alert('No se pudieron cargar los datos: '+e.message)}}
+async function refresh(){try{[products,sales,expenses,purchases,closings,items,salePayments,openTabPaymentsAll]=await Promise.all([query('products','*','name'),query('sales','*'),query('expenses','*','expense_date'),query('purchases','*,products(name)'),query('cash_closings','*','close_date'),query('sale_items','*'),query('sale_payments','*','paid_at'),query('open_tab_payments','*','paid_at')]);render();updateExpected()}catch(e){alert('No se pudieron cargar los datos: '+e.message)}}
 function render(){
 let active=products.filter(p=>p.active),low=active.filter(p=>+p.stock<=+p.min_stock);
 $('todaySales').textContent=money(sales.filter(s=>s.sale_date===today()&&!s.cancelled_at).reduce((a,s)=>a+ +s.total,0));
