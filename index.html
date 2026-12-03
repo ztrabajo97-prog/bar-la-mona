@@ -35,7 +35,7 @@ const $=id=>document.getElementById(id),today=()=>{let d=new Date();return new D
 const money=n=>new Intl.NumberFormat('es-CO',{style:'currency',currency:'COP',maximumFractionDigits:0}).format(Number(n)||0);
 function msg(id,t,err=false){$(id).innerHTML=t?`<div class="msg ${err?'err':''}">${esc(t)}</div>`:''}
 function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-function show(id){document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x.id===id));if(id==='reports')report()}
+function show(id){document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x.id===id));if(id==='reports')report();if(id==='tabs')loadOpenTabs()}
 function connect(){try{db=supabase.createClient(SUPABASE_URL,KEY);$('connect').classList.add('hidden');checkSession()}catch(e){msg('connectmsg',e.message,true)}}
 async function checkSession(){let {data,error}=await db.auth.getSession();if(error)return msg('authmsg',error.message,true);if(data.session)openApp(data.session.user);else $('auth').classList.remove('hidden')}
 async function login(){let {data,error}=await db.auth.signInWithPassword({email:$('email').value.trim(),password:$('pass').value});if(error)return msg('authmsg',error.message,true);openApp(data.user)}
