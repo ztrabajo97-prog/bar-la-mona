@@ -28,7 +28,7 @@ nav{display:flex;gap:6px;flex-wrap:wrap;margin:14px 0}button{background:var(--ac
 <section id="reports" class="tab panel"><h2>Reportes</h2><div class="inline"><label>Desde <input id="rfrom" type="date"></label><label>Hasta <input id="rto" type="date"></label><button onclick="report()">Consultar</button></div><div class="grid"><div class="stat"><small>Ventas</small><strong id="rSales">$0</strong></div><div class="stat"><small>Costo de mercancía vendida</small><strong id="rCost">$0</strong></div><div class="stat"><small>Gastos</small><strong id="rExpenses">$0</strong></div><div class="stat"><small>Utilidad estimada</small><strong id="rProfit">$0</strong></div></div><p class="muted">La utilidad estimada es ventas menos costo de los artículos vendidos y gastos registrados. No incluye impuestos ni otros costos no ingresados.</p></section>
 </div></main>
 <script>
-const URL='https://ejmnmbisemexufjxcupy.supabase.co';
+const SUPABASE_URL='https://ejmnmbisemexufjxcupy.supabase.co';
 const KEY='sb_publishable_i8Ygr6iz-5W9cDFVwzSlkQ_8ZMgdcZl';
 let db,products=[],sales=[],expenses=[],purchases=[],closings=[],items=[],cart=[];
 const $=id=>document.getElementById(id),today=()=>{let d=new Date();return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10)};
@@ -36,7 +36,7 @@ const money=n=>new Intl.NumberFormat('es-CO',{style:'currency',currency:'COP',ma
 function msg(id,t,err=false){$(id).innerHTML=t?`<div class="msg ${err?'err':''}">${esc(t)}</div>`:''}
 function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function show(id){document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x.id===id));if(id==='reports')report()}
-function connect(){try{db=supabase.createClient(URL,KEY);$('connect').classList.add('hidden');checkSession()}catch(e){msg('connectmsg',e.message,true)}}
+function connect(){try{db=supabase.createClient(SUPABASE_URL,KEY);$('connect').classList.add('hidden');checkSession()}catch(e){msg('connectmsg',e.message,true)}}
 async function checkSession(){let {data,error}=await db.auth.getSession();if(error)return msg('authmsg',error.message,true);if(data.session)openApp(data.session.user);else $('auth').classList.remove('hidden')}
 async function login(){let {data,error}=await db.auth.signInWithPassword({email:$('email').value.trim(),password:$('pass').value});if(error)return msg('authmsg',error.message,true);openApp(data.user)}
 async function logout(){await db.auth.signOut();location.reload()}
