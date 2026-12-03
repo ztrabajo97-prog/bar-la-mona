@@ -57,6 +57,71 @@ $('btable').innerHTML=purchases.map(p=>`<tr><td>${p.purchase_date}</td><td>${esc
 $('etable').innerHTML=expenses.map(e=>`<tr><td>${e.expense_date}</td><td>${esc(e.description)}</td><td>${money(e.amount)}</td></tr>`).join('');
 $('ctable').innerHTML=closings.map(c=>`<tr><td>${c.close_date}</td><td>${money(c.opening_cash)}</td><td>${money(c.counted_cash)}</td><td>${money(+c.counted_cash-(+c.opening_cash))}</td><td>${esc(c.notes)}</td></tr>`).join('');
 }
+
+async function loadOpenTabs(){
+ try{
+  const r=await db.from('open_tabs').select('*').order('created_at',{ascending:false});
+  if(r.error)throw r.error; openTabs=r.data||[];
+  const active=openTabs.filter(t=>t.status==='open');
+  $('tabsList').innerHTML=active.length?active.map(t=>'<div class="panel"><b>'+esc(t.customer_name||'Cliente sin nombre')+'</b> — '+esc(t.label||'Cuenta libre')+'<p>Total: '+money(t.total)+'</p><button onclick="selectTab(\''+t.id+'\')">Abrir cuenta</button></div>').join(''):'<p class="muted">No hay cuentas abiertas.</p>';
+  $('tabProduct').innerHTML=products.filter(p=>p.active).map(p=>'<option value="'+p.id+'">'+esc(p.name)+' — stock '+p.stock+'</option>').join('');
+  $('tabProduct').onchange=()=>$('tabPrice').value=products.find(p=>p.id===$('tabProduct').value)?.price||0;
+  $('tabPrice').value=products.find(p=>p.id===$('tabProduct').value)?.price||0;
+ }catch(e){msg('tabMsg','No se pudieron cargar las cuentas: '+e.message,true)}
+}
+async function createOpenTab(){
+ const r=await db.from('open_tabs').insert({customer_name:$('tabCustomer').value.trim(),label:$('tabLabel').value.trim(),note:$('tabNote').value.trim()}).select().single();
+ if(r.error)return msg('tabMsg',r.error.message,true);
+ $('tabCustomer').value='';$('tabLabel').value='';$('tabNote').value='';
+ msg('tabMsg','Cuenta abierta correctamente.');await loadOpenTabs();await selectTab(r.data.id);
+}
+async function selectTab(id){
+ const t=await db.from('open_tabs').select('*').eq('id',id).single();if(t.error)return msg('tabDetailMsg',t.error.message,true);activeTab=t.data;
+ const a=await db.from('open_tab_items').select('*').eq('tab_id',id).order('created_at');
+ const p=await db.from('open_tab_payments').select('*').eq('tab_id',id).order('paid_at');
+ if(a.error||p.error)return msg('tabDetailMsg',(a.error||p.error).message,true);
+ activeTabItems=a.data||[];activeTabPayments=p.data||[];$('tabDetail').classList.remove('hidden');
+ $('tabHeading').textContent=(activeTab.customer_name||'Cliente')+' — '+(activeTab.label||'Cuenta libre');
+ const total=+activeTab.total,paid=activeTabPayments.reduce((s,x)=>s+(+x.amount),0),balance=Math.max(0,total-paid);
+ $('tabTotal').textContent=money(total);$('tabBalance').textContent=money(balance);
+ $('tabItems').innerHTML=activeTabItems.map(i=>'<div class="cartline"><span>'+esc(i.product_name)+'<div class="pill">'+money(i.unit_price)+' c/u</div></span><span>'+i.quantity+' unidades</span><b>'+money(i.quantity*i.unit_price)+'</b><button class="danger" onclick="removeTabProduct(\''+i.id+'\')">Quitar</button></div>').join('');
+ $('tabPayments').innerHTML=activeTabPayments.map(x=>'<p class="muted">Abono '+money(x.amount)+' · '+esc(x.payment_method)+' · '+new Date(x.paid_at).toLocaleString('es-CO')+'</p>').join('');
+ $('tabPayAmount').value=balance.toFixed(0);$('tabDetailMsg').textContent='';
+}
+async function addTabProduct(){
+ if(!activeTab)return;
+ const r=await db.rpc('add_open_tab_item',{p_tab_id:activeTab.id,p_product_id:$('tabProduct').value,p_quantity:+$('tabQty').value,p_unit_price:+$('tabPrice').value});
+ if(r.error)return msg('tabDetailMsg',r.error.message,true);
+ await refresh();await loadOpenTabs();await selectTab(activeTab.id);
+}
+async function removeTabProduct(id){
+ if(!confirm('¿Quitar este producto y devolverlo al inventario?'))return;
+ const r=await db.rpc('remove_open_tab_item',{p_item_id:id});if(r.error)return msg('tabDetailMsg',r.error.message,true);
+ await refresh();await loadOpenTabs();await selectTab(activeTab.id);
+}
+async function addTabPayment(){
+ if(!activeTab)return;
+ const r=await db.rpc('add_open_tab_payment',{p_tab_id:activeTab.id,p_amount:+$('tabPayAmount').value,p_method:$('tabPayMethod').value,p_note:$('tabPayNote').value.trim()});
+ if(r.error)return msg('tabDetailMsg',r.error.message,true);
+ $('tabPayNote').value='';await selectTab(activeTab.id);
+}
+async function payRemaining(){
+ if(!activeTab)return;const paid=activeTabPayments.reduce((s,x)=>s+(+x.amount),0),balance=+activeTab.total-paid;
+ if(balance<=0)return msg('tabDetailMsg','La cuenta ya está pagada.');
+ $('tabPayAmount').value=balance;await addTabPayment();
+}
+async function closeTab(){
+ if(!activeTab||!confirm('¿Confirmas que el cliente terminó y pagó el total de la cuenta?'))return;
+ const r=await db.rpc('close_open_tab',{p_tab_id:activeTab.id});if(r.error)return msg('tabDetailMsg',r.error.message,true);
+ activeTab=null;$('tabDetail').classList.add('hidden');msg('tabMsg','Cuenta cobrada y cerrada. La venta quedó registrada.');
+ await refresh();await loadOpenTabs();
+}
+async function cancelTab(){
+ if(!activeTab||!confirm('¿Cancelar la cuenta? Los productos se devolverán al inventario. No se puede cancelar si ya tiene abonos.'))return;
+ const r=await db.rpc('cancel_open_tab',{p_tab_id:activeTab.id});if(r.error)return msg('tabDetailMsg',r.error.message,true);
+ activeTab=null;$('tabDetail').classList.add('hidden');await refresh();await loadOpenTabs();msg('tabMsg','Cuenta cancelada.');
+}
+
 function resetProduct(){['pid','pn','pcat'].forEach(x=>$(x).value='');$('ps').value='0';$('pm').value='0';$('cost').value='0';$('price').value='0';$('productFormTitle').textContent='Agregar producto';msg('pmsg','')}
 function editProduct(id){let p=products.find(x=>x.id===id);if(!p)return;$('pid').value=p.id;$('pn').value=p.name;$('pcat').value=p.category||'';$('ps').value=p.stock;$('pm').value=p.min_stock;$('cost').value=p.cost;$('price').value=p.price;$('productFormTitle').textContent='Editar producto';show('inventory');window.scrollTo({top:0,behavior:'smooth'})}
 async function saveProduct(){let id=$('pid').value,o={name:$('pn').value.trim(),category:$('pcat').value.trim(),stock:+$('ps').value,min_stock:+$('pm').value,cost:+$('cost').value,price:+$('price').value};if(!o.name||Object.values(o).some(v=>typeof v==='number'&&(!Number.isFinite(v)||v<0)))return msg('pmsg','Completa los datos con valores válidos.',true);let q=id?db.from('products').update(o).eq('id',id):db.from('products').insert(o);let {error}=await q;if(error)return msg('pmsg',error.message,true);msg('pmsg',id?'Producto actualizado.':'Producto agregado.');resetProduct();await refresh()}
